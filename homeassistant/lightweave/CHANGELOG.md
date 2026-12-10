@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.8
+
+- Tapping themes quickly, or switching a light off right after picking one, now always leaves the lights showing your last choice. Before, a light could keep playing the earlier animation, or turn back on.
+- Changing brightness right after picking a theme no longer dims the lights twice.
+- After Lightweave restarts (for example after an update), a schedule that should be on wins over what each light showed before.
+- The brightness slider keeps up with changes made elsewhere, even after a drag that turned into a scroll.
+- With a light Home Assistant theme, the light previews sit on a soft light strip instead of a black bar.
+
 ## 0.2.7
 
 - Inside Home Assistant on a wide screen with its sidebar showing, the Lightweave title bar (with All on/off) is back. On phones it stays hidden.
