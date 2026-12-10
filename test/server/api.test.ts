@@ -394,3 +394,94 @@ test('an unreadable data file is set aside instead of being overwritten', async 
   assert.deepEqual((await server.get('/api/devices')).devices, []);
   assert.match(server.logs(), /couldn't read/);
 });
+
+// Real controllers answer over Wi-Fi in 50–300 ms, so requests that arrive close together overlap.
+const STILL = 'builtin-christmas-classic-red-green';
+const ANIMATED = 'builtin-christmas-candy-cane';
+/** Sends `first`, then `second` 30 ms later (well inside the latency, so they overlap), and waits for both. */
+const overlapping = async (first: () => Promise<unknown>, second: () => Promise<unknown>) => {
+  const a = first();
+  await wait(30);
+  await Promise.all([a, second()]);
+};
+const framesWhile = async (mock: MockWled, ms: number) => {
+  const before = mock.ddp.frames;
+  await wait(ms);
+  return mock.ddp.frames - before;
+};
+
+test('two quick taps leave the lights showing the second one', async (t) => {
+  const { server, mock } = await setup(t);
+  const d = await addDevice(server, mock);
+  mock.latency = 150;
+  await overlapping(
+    () => server.send('POST', '/api/play', { patternId: ANIMATED }),
+    () => server.send('POST', '/api/play', { patternId: STILL }),
+  );
+  assert.equal(await framesWhile(mock, 400), 0, 'the animation tapped first must not keep streaming');
+  const playing = (await device(server, d.id)).status.playing;
+  assert.equal(playing.patternId, STILL);
+  assert.equal(playing.mode, 'static');
+});
+
+test('turning a light off while an animation is starting leaves it off', async (t) => {
+  const { server, mock } = await setup(t);
+  const d = await addDevice(server, mock);
+  mock.latency = 150;
+  await overlapping(
+    () => server.send('POST', '/api/play', { patternId: ANIMATED }),
+    () => server.send('POST', '/api/power', { on: false }),
+  );
+  assert.equal(await framesWhile(mock, 400), 0);
+  assert.equal(mock.state.on, false);
+  assert.equal((await device(server, d.id)).status.playing, undefined);
+});
+
+test('brightness changed right after tapping an animation applies to it, once', async (t) => {
+  const { server, mock } = await setup(t);
+  const d = await addDevice(server, mock);
+  mock.latency = 150;
+  await Promise.all([
+    server.send('POST', '/api/play', { patternId: ANIMATED }),
+    server.send('POST', '/api/brightness', { brightness: 30, deviceIds: [d.id] }),
+  ]);
+  await wait(300);
+  assert.equal(mock.state.bri, 255, 'streamed frames carry the brightness; WLED’s own stays at full');
+  assert.ok(Math.max(...mock.ddp.lastFrame!) <= Math.ceil(255 * 0.3), 'frames are at 30%');
+});
+
+test('after a restart, a running schedule wins over what each light showed before', async (t) => {
+  const [a, b] = await Promise.all([startMockWled({ quiet: true }), startMockWled({ quiet: true })]);
+  t.after(() => Promise.all([a.close(), b.close()]));
+  a.latency = b.latency = 150;
+  const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const now = Date.now();
+  const chase = { id: 'mine', name: 'Mine', category: 'My Patterns', blocks: [{ color: '#FF0000', count: 2 }, { color: '#00FF00', count: 2 }], animation: 'chase', speed: 4, direction: 'forward', brightness: 100, blend: false };
+  const server = await startServer({
+    data: {
+      version: 2,
+      devices: [
+        { id: 'a', name: 'Roof', host: a.host, ledCount: 150, reverse: false, brightness: 80 },
+        { id: 'b', name: 'Tree', host: b.host, ledCount: 150, reverse: false, brightness: 80 },
+      ],
+      patterns: [chase],
+      favorites: [],
+      active: { a: chase, b: chase },
+      off: [],
+      schedules: [
+        {
+          id: 's', name: 'Evening', enabled: true, patternId: STILL, deviceIds: [], days: [0, 1, 2, 3, 4, 5, 6],
+          on: { kind: 'time', time: hhmm(new Date(now - 3_600_000)) },
+          off: { kind: 'time', time: hhmm(new Date(now + 3_600_000)) },
+        },
+      ],
+      settings: {},
+    },
+  });
+  t.after(() => server.stop());
+  await wait(1500);
+  for (const d of (await server.get('/api/devices')).devices) {
+    assert.equal(d.status.playing?.patternId, STILL, `${d.name} shows the schedule’s pattern`);
+    assert.equal(d.status.playing?.mode, 'static', `${d.name} isn’t still streaming the old animation`);
+  }
+});

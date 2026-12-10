@@ -29,6 +29,8 @@ export interface MockWled {
   gets: string[]; // paths of every GET, to count requests
   /** When true, requests are never answered (like a controller that's unplugged). */
   hang: boolean;
+  /** Milliseconds before each request is answered, like a controller on Wi-Fi. */
+  latency: number;
   ddp: { frames: number; lastFrame?: Buffer };
   files: Record<string, string>; // uploaded files by name, e.g. "palette0.json"
   /** When true, uploads are refused like on a controller locked with a settings PIN. */
@@ -54,6 +56,7 @@ export async function startMockWled(opts: MockOptions = {}): Promise<MockWled> {
     posts: [] as { path: string; body: any }[],
     gets: [] as string[],
     hang: false,
+    latency: 0,
     ddp: { frames: 0, lastFrame: undefined as Buffer | undefined },
     files: {} as Record<string, string>,
     locked: false,
@@ -79,7 +82,8 @@ export async function startMockWled(opts: MockOptions = {}): Promise<MockWled> {
   const server: Server = createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => (raw += c));
-    req.on('end', () => {
+    req.on('end', () => (mock.latency ? setTimeout(handle, mock.latency) : handle()));
+    function handle() {
       if (mock.hang) return;
       res.setHeader('content-type', 'application/json');
       const send = (data: unknown) => res.end(JSON.stringify(data));
@@ -134,7 +138,7 @@ export async function startMockWled(opts: MockOptions = {}): Promise<MockWled> {
       }
       res.statusCode = 404;
       res.end('{}');
-    });
+    }
   });
   await new Promise<void>((resolve) => server.listen(opts.httpPort ?? 0, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
@@ -154,6 +158,12 @@ export async function startMockWled(opts: MockOptions = {}): Promise<MockWled> {
     },
     set hang(on: boolean) {
       mock.hang = on;
+    },
+    get latency() {
+      return mock.latency;
+    },
+    set latency(ms: number) {
+      mock.latency = ms;
     },
     get locked() {
       return mock.locked;

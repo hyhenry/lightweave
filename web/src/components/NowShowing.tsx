@@ -36,6 +36,19 @@ export function NowShowing({ device, onChanged }: { device: DeviceWithStatus; on
     setPower(reported.current);
   }, [status.power]);
 
+  // A drag ends wherever the finger or mouse lets go, or when a touch turns into a page scroll
+  // (pointercancel); only pointerup on the slider itself would leave it ignoring the server.
+  const startDrag = () => {
+    dragging.current = true;
+    const end = () => {
+      dragging.current = false;
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
   const toggle = async (on: boolean) => {
     wanted.current = on;
     setPower(on);
@@ -105,8 +118,7 @@ export function NowShowing({ device, onChanged }: { device: DeviceWithStatus; on
             step={5}
             value={brightness}
             aria-label={`${device.name} brightness`}
-            onPointerDown={() => (dragging.current = true)}
-            onPointerUp={() => (dragging.current = false)}
+            onPointerDown={startDrag}
             onChange={(e) => {
               const v = Number(e.target.value);
               setBrightness(v);
