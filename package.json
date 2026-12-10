@@ -16,7 +16,7 @@
     "mock": "node scripts/mock-wled.ts",
     "typecheck": "tsc --noEmit",
     "pretest": "vite build --logLevel warn",
-    "test": "TZ=America/Edmonton node --test --test-concurrency=4 \"test/**/*.test.ts\"",
+    "test": "TZ=America/Edmonton node --test --test-concurrency=4 --test-timeout=30000 \"test/**/*.test.ts\"",
     "build:ha": "node scripts/build-ha-app.ts",
     "release": "node scripts/release.ts"
   },

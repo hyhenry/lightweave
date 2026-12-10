@@ -10,6 +10,7 @@
   --danger: #ff6474;
   --ok: #4ade80;
   --switch-off: var(--line);
+  --strip-bg: #0a0c12;
   --radius: 16px;
   --tabbar-h: 64px;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -20,6 +21,9 @@
 /* Inside Home Assistant, it already keeps its panel clear of the notch and home indicator. */
 :root[data-ha-embedded] { --safe-b: 0px; --safe-t: 0px; }
 :root[data-ha-theme] { --switch-off: color-mix(in srgb, var(--muted) 45%, var(--surface)); }
+/* In a light theme a black strip is the heaviest thing on the page; recess it into the card instead. */
+:root[data-light] { --strip-bg: color-mix(in srgb, var(--text) 11%, var(--surface)); }
+:root[data-light] .strip { box-shadow: inset 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); }
 /* Inside Home Assistant, use its type scale: Roboto at 14px, weights 400/500/700. The --ha-* values are
    copied from the Home Assistant page (so its theme and text size apply); the fallbacks are its defaults. */
 :root[data-ha-embedded] {
@@ -166,7 +170,7 @@ strong, b { font-weight: var(--fw-medium, bolder); }
 .card-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 8px; }
 .card-name { font-weight: var(--fw-medium, 650); }
 .card-sub { color: var(--muted); font-size: var(--fs-s, 13px); flex: none; }
-.strip { display: block; width: 100%; height: 26px; border-radius: 10px; background: #0a0c12; }
+.strip { display: block; width: 100%; height: 26px; border-radius: 10px; background: var(--strip-bg); }
 .strip-big { height: 96px; border-radius: 14px; }
 .create-btn { margin: 6px 0 4px; }
 

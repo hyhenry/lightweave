@@ -127,6 +127,7 @@ function apply(source: Element): void {
   for (const token of APPLIED) root.style.removeProperty(token);
   root.style.removeProperty('color-scheme');
   root.removeAttribute('data-ha-theme');
+  root.removeAttribute('data-light');
   if (!tokens) return;
   root.setAttribute('data-ha-theme', '');
   for (const [token, value] of Object.entries(tokens)) root.style.setProperty(token, value);
@@ -138,7 +139,11 @@ function apply(source: Element): void {
   document.body.appendChild(probe);
   const lum = luminance(getComputedStyle(probe).color);
   probe.remove();
-  if (lum !== null) root.style.setProperty('color-scheme', lum > 0.4 ? 'light' : 'dark');
+  if (lum === null) return;
+  const light = lum > 0.4;
+  root.style.setProperty('color-scheme', light ? 'light' : 'dark');
+  // Light themes get light LED strip previews (styles.css, StripPreview) instead of black bars.
+  root.toggleAttribute('data-light', light);
 }
 
 /**

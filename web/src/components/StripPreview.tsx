@@ -20,6 +20,27 @@ function subscribe(fn: (t: number) => void) {
   return () => void subscribers.delete(fn);
 }
 
+// Light themes (data-light, set by haTheme.ts) draw LEDs as solid bulbs on a light strip: glow and
+// white highlights vanish on a light background. `ink` is the theme's text color, for unlit LEDs and rims.
+const redrawers = new Set<() => void>();
+let theme: { light: boolean; ink: string } | undefined;
+function readTheme() {
+  const root = document.documentElement;
+  return { light: root.hasAttribute('data-light'), ink: getComputedStyle(root).color };
+}
+function currentTheme() {
+  if (!theme) {
+    theme = readTheme();
+    new MutationObserver(() => {
+      const next = readTheme();
+      if (next.light === theme!.light && next.ink === theme!.ink) return;
+      theme = next;
+      redrawers.forEach((fn) => fn());
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-light'] });
+  }
+  return theme;
+}
+
 interface Props {
   pattern: Pattern;
   leds?: number;
@@ -59,6 +80,7 @@ export function StripPreview({ pattern, leds, rows = 1, dot = 10, className }: P
     const draw = (t: number) => {
       if (!width) return;
       const frame = render(patternRef.current, count, t, buf);
+      const { light, ink } = currentTheme();
       ctx.clearRect(0, 0, width, height);
       const perRow = Math.ceil(count / rows);
       const gap = width / perRow;
@@ -76,15 +98,38 @@ export function StripPreview({ pattern, leds, rows = 1, dot = 10, className }: P
         const lum = Math.max(R, G, B);
         if (lum < 8) {
           ctx.fillStyle = '#262b3a';
+          if (light) {
+            ctx.fillStyle = ink;
+            ctx.globalAlpha = 0.14;
+          }
           ctx.beginPath();
           ctx.arc(x, y, r * 0.8, 0, Math.PI * 2);
           ctx.fill();
+          ctx.globalAlpha = 1;
           continue;
         }
         // Brighten dim colors a touch so they read on a phone screen.
         const k = 255 / Math.max(lum, 1);
         const vivid = `rgb(${Math.min(255, R * k)},${Math.min(255, G * k)},${Math.min(255, B * k)})`;
         const a = lum / 255;
+        if (light) {
+          ctx.globalAlpha = 0.2 * a;
+          ctx.fillStyle = vivid;
+          ctx.beginPath();
+          ctx.arc(x, y, r * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.35 + 0.65 * a;
+          ctx.beginPath();
+          ctx.arc(x, y, r * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+          // A faint rim so white and pale LEDs still read against the light strip.
+          ctx.globalAlpha = 0.2 + 0.25 * a;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          continue;
+        }
         ctx.globalAlpha = 0.28 * a;
         ctx.fillStyle = vivid;
         ctx.beginPath();
@@ -122,8 +167,10 @@ export function StripPreview({ pattern, leds, rows = 1, dot = 10, className }: P
     });
     io.observe(canvas);
     syncRef.current = sync;
+    redrawers.add(sync);
 
     return () => {
+      redrawers.delete(sync);
       ro.disconnect();
       io.disconnect();
       unsub?.();
